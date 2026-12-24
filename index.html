@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>המשימות שלי</title>
+  <meta name="description" content="ניהול משימות אישיות בדפדפן, בלי הרשמה ובלי שרת.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230a6b4d'/%3E%3Cpath d='M9 16.5l5 5 9-11' fill='none' stroke='%23fff' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <script>
+    // לפני הציור הראשון, כדי שהדף לא יהבהב בערכת הצבעים הלא נכונה.
+    try {
+      const theme = JSON.parse(localStorage.getItem('task-manager-prefs')).theme;
+      if (theme === 'light' || theme === 'dark') document.documentElement.dataset.theme = theme;
+    } catch { /* אין העדפה שמורה */ }
+  </script>
+  <link rel="stylesheet" href="css/style.css">
+  <script defer src="js/storage.js"></script>
+  <script defer src="js/tasks.js"></script>
+  <script defer src="js/ui.js"></script>
+  <script defer src="js/app.js"></script>
+</head>
+<body>
+  <svg hidden>
+    <symbol id="i-plus" viewBox="0 0 20 20"><path d="M10 4v12M4 10h12"/></symbol>
+    <symbol id="i-list" viewBox="0 0 20 20"><path d="M3.5 5.5h13M3.5 10h13M3.5 14.5h13"/></symbol>
+    <symbol id="i-board" viewBox="0 0 20 20"><path d="M3.5 4h3.4v12H3.5zM8.3 4h3.4v8H8.3zM13.1 4h3.4v10h-3.4z"/></symbol>
+    <symbol id="i-settings" viewBox="0 0 20 20"><path d="M3 6h7M14 6h3M3 14h3M10 14h7"/><circle cx="12" cy="6" r="2"/><circle cx="8" cy="14" r="2"/></symbol>
+    <symbol id="i-search" viewBox="0 0 20 20"><circle cx="9" cy="9" r="5.2"/><path d="M13 13l3.8 3.8"/></symbol>
+    <symbol id="i-filter" viewBox="0 0 20 20"><path d="M3.5 5.5h13M6 10h8M8.5 14.5h3"/></symbol>
+    <symbol id="i-chevron" viewBox="0 0 20 20"><path d="M5.5 8l4.5 4.5L14.5 8"/></symbol>
+    <symbol id="i-edit" viewBox="0 0 20 20"><path d="M4 16l.8-3.6L13 4.2l2.8 2.8-8.2 8.2zM11.2 6l2.8 2.8"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 20 20"><path d="M3.8 5.8h12.4M7.8 5.8V3.7h4.4v2.1M5.3 5.8l.7 10.5h8l.7-10.5M8.4 8.8v4.6M11.6 8.8v4.6"/></symbol>
+    <symbol id="i-calendar" viewBox="0 0 20 20"><path d="M3.8 5h12.4v11.2H3.8zM3.8 8.6h12.4M7 3v3.4M13 3v3.4"/></symbol>
+    <symbol id="i-alert" viewBox="0 0 20 20"><circle cx="10" cy="10" r="6.8"/><path d="M10 6.4v4.2M10 13.4v.1"/></symbol>
+    <symbol id="i-tag" viewBox="0 0 20 20"><path d="M3.8 3.8h6l6.6 6.6-6 6-6.6-6.6zM7.2 7.2v.1"/></symbol>
+    <symbol id="i-close" viewBox="0 0 20 20"><path d="M5.5 5.5l9 9M14.5 5.5l-9 9"/></symbol>
+    <symbol id="i-low" viewBox="0 0 20 20"><path d="M5 15v-3"/><path class="off" d="M10 15V9M15 15V5"/></symbol>
+    <symbol id="i-medium" viewBox="0 0 20 20"><path d="M5 15v-3M10 15V9"/><path class="off" d="M15 15V5"/></symbol>
+    <symbol id="i-high" viewBox="0 0 20 20"><path d="M5 15v-3M10 15V9M15 15V5"/></symbol>
+  </svg>
+
+  <a class="skip-link" href="#main">דילוג לרשימת המשימות</a>
+
+  <header class="header">
+    <div class="header-title">
+      <h1>המשימות שלי</h1>
+      <p id="today" class="muted"></p>
+    </div>
+
+    <div class="header-actions">
+      <div class="switch" role="group" aria-label="תצוגה">
+        <button type="button" data-view="list" aria-pressed="true"><svg class="icon" aria-hidden="true"><use href="#i-list"/></svg>רשימה</button>
+        <button type="button" data-view="board" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-board"/></svg>לוח</button>
+      </div>
+
+      <details class="menu" id="menu">
+        <summary class="button" aria-label="תצוגה וגיבוי"><svg class="icon" aria-hidden="true"><use href="#i-settings"/></svg></summary>
+        <div class="menu-panel">
+          <fieldset class="segmented">
+            <legend>צבעים</legend>
+            <div class="segmented-options">
+              <label><input type="radio" name="theme" value="system" checked><span>לפי המערכת</span></label>
+              <label><input type="radio" name="theme" value="light"><span>בהיר</span></label>
+              <label><input type="radio" name="theme" value="dark"><span>כהה</span></label>
+            </div>
+          </fieldset>
+          <div class="menu-section">
+            <h2>גיבוי</h2>
+            <p class="muted">המשימות שמורות רק בדפדפן הזה. קובץ גיבוי מאפשר לשחזר אותן או להעביר למכשיר אחר.</p>
+            <button type="button" class="button" id="export">ייצוא לקובץ</button>
+            <button type="button" class="button" id="import">ייבוא מקובץ</button>
+            <input type="file" id="import-file" accept=".json,application/json" aria-label="קובץ גיבוי לייבוא" hidden>
+          </div>
+        </div>
+      </details>
+
+      <button type="button" class="button button-primary" id="add" aria-label="משימה חדשה"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg><span>משימה<span class="add-extra"> חדשה</span></span></button>
+    </div>
+  </header>
+
+  <main id="main" tabindex="-1">
+    <div id="notices" role="alert"></div>
+
+    <section class="toolbar" aria-label="חיפוש, סינון ומיון" id="toolbar">
+      <div class="counters" role="group" aria-label="סינון מהיר">
+        <button type="button" data-counter="open" aria-pressed="false">פתוחות <strong id="count-open">0</strong></button>
+        <button type="button" data-counter="overdue" aria-pressed="false">באיחור <strong id="count-overdue">0</strong></button>
+        <button type="button" data-counter="done" aria-pressed="false">בוצעו <strong id="count-done">0</strong></button>
+      </div>
+
+      <div class="search">
+        <svg class="icon" aria-hidden="true"><use href="#i-search"/></svg>
+        <input type="search" id="search" placeholder="חיפוש בכותרת ובתיאור" aria-label="חיפוש בכותרת ובתיאור" autocomplete="off">
+      </div>
+
+      <button type="button" class="button filters-toggle" id="filters-toggle" aria-expanded="false" aria-controls="filters"><svg class="icon" aria-hidden="true"><use href="#i-filter"/></svg><span id="filters-toggle-label">סינון</span></button>
+
+      <div class="filters" id="filters">
+        <span class="select">
+          <select id="filter-status" data-filter="status" aria-label="סינון לפי סטטוס">
+            <option value="">כל הסטטוסים</option>
+            <option value="open">פתוחות</option>
+            <option value="overdue">באיחור</option>
+            <option value="todo">לביצוע</option>
+            <option value="doing">בתהליך</option>
+            <option value="done">בוצע</option>
+          </select>
+          <svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg>
+        </span>
+        <span class="select">
+          <select id="filter-priority" data-filter="priority" aria-label="סינון לפי עדיפות">
+            <option value="">כל העדיפויות</option>
+            <option value="high">עדיפות גבוהה</option>
+            <option value="medium">עדיפות בינונית</option>
+            <option value="low">עדיפות נמוכה</option>
+          </select>
+          <svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg>
+        </span>
+        <span class="select">
+          <select id="filter-category" data-filter="category" aria-label="סינון לפי קטגוריה"></select>
+          <svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg>
+        </span>
+        <span class="select">
+          <select id="sort" data-filter="sort" aria-label="מיון">
+            <option value="due">מיון: תאריך יעד</option>
+            <option value="priority">מיון: עדיפות</option>
+            <option value="created">מיון: תאריך יצירה</option>
+          </select>
+          <svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg>
+        </span>
+      </div>
+    </section>
+
+    <div class="results" id="results" hidden>
+      <span id="results-text"></span>
+      <button type="button" class="button-link" id="clear-filters">ניקוי סינון</button>
+    </div>
+
+    <div id="view"></div>
+  </main>
+
+  <div class="toasts" id="toasts"></div>
+  <div class="visually-hidden" id="live" aria-live="polite"></div>
+
+  <dialog id="task-dialog" aria-labelledby="task-dialog-title">
+    <form id="task-form" novalidate>
+      <div class="dialog-header">
+        <h2 id="task-dialog-title">משימה חדשה</h2>
+        <button type="button" class="button button-quiet" data-close aria-label="סגירה"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
+      </div>
+
+      <div class="dialog-body">
+        <p class="error form-error" id="error-form" role="alert"></p>
+
+        <div class="field">
+          <label for="field-title">כותרת</label>
+          <input type="text" id="field-title" name="title" required autocomplete="off" aria-describedby="error-title counter-title">
+          <div class="field-foot"><p class="error" id="error-title"></p><span class="counter" id="counter-title"></span></div>
+        </div>
+
+        <div class="field">
+          <label for="field-description">תיאור <span class="muted">(לא חובה)</span></label>
+          <textarea id="field-description" name="description" rows="3" aria-describedby="error-description counter-description"></textarea>
+          <div class="field-foot"><p class="error" id="error-description"></p><span class="counter" id="counter-description"></span></div>
+        </div>
+
+        <div class="field-row">
+          <fieldset class="segmented">
+            <legend>סטטוס</legend>
+            <div class="segmented-options">
+              <label><input type="radio" name="status" value="todo"><span>לביצוע</span></label>
+              <label><input type="radio" name="status" value="doing"><span>בתהליך</span></label>
+              <label><input type="radio" name="status" value="done"><span>בוצע</span></label>
+            </div>
+            <p class="error" id="error-status"></p>
+          </fieldset>
+          <fieldset class="segmented">
+            <legend>עדיפות</legend>
+            <div class="segmented-options">
+              <label><input type="radio" name="priority" value="low"><span>נמוכה</span></label>
+              <label><input type="radio" name="priority" value="medium"><span>בינונית</span></label>
+              <label><input type="radio" name="priority" value="high"><span>גבוהה</span></label>
+            </div>
+            <p class="error" id="error-priority"></p>
+          </fieldset>
+        </div>
+
+        <div class="field-row">
+          <div class="field">
+            <label for="field-dueDate">תאריך יעד <span class="muted">(לא חובה)</span></label>
+            <input type="date" id="field-dueDate" name="dueDate" max="9999-12-31" aria-describedby="error-dueDate">
+            <p class="error" id="error-dueDate"></p>
+          </div>
+          <div class="field">
+            <label for="field-category">קטגוריה <span class="muted">(לא חובה)</span></label>
+            <input type="text" id="field-category" name="category" list="categories" autocomplete="off" aria-describedby="error-category">
+            <datalist id="categories"></datalist>
+            <p class="error" id="error-category"></p>
+          </div>
+        </div>
+      </div>
+
+      <div class="dialog-footer">
+        <button type="submit" class="button button-primary" id="task-submit">הוספת משימה</button>
+        <button type="button" class="button" data-close>ביטול</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="confirm-dialog" class="dialog-small" aria-labelledby="confirm-title" aria-describedby="confirm-text">
+    <form method="dialog">
+      <div class="dialog-header"><h2 id="confirm-title"></h2></div>
+      <div class="dialog-body"><p id="confirm-text"></p></div>
+      <div class="dialog-footer">
+        <button value="yes" class="button button-danger" id="confirm-yes"></button>
+        <button value="no" class="button" id="confirm-no" autofocus></button>
+      </div>
+    </form>
+  </dialog>
+
+  <noscript><p class="noscript">המערכת צריכה JavaScript כדי לפעול. אפשר להפעיל אותו בהגדרות הדפדפן.</p></noscript>
+</body>
+</html>
