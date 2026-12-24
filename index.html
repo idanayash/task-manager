@@ -31,6 +31,7 @@
     <symbol id="i-edit" viewBox="0 0 20 20"><path d="M4 16l.8-3.6L13 4.2l2.8 2.8-8.2 8.2zM11.2 6l2.8 2.8"/></symbol>
     <symbol id="i-trash" viewBox="0 0 20 20"><path d="M3.8 5.8h12.4M7.8 5.8V3.7h4.4v2.1M5.3 5.8l.7 10.5h8l.7-10.5M8.4 8.8v4.6M11.6 8.8v4.6"/></symbol>
     <symbol id="i-calendar" viewBox="0 0 20 20"><path d="M3.8 5h12.4v11.2H3.8zM3.8 8.6h12.4M7 3v3.4M13 3v3.4"/></symbol>
+    <symbol id="i-repeat" viewBox="0 0 20 20"><path d="M4 9.5V8.2A2.7 2.7 0 0 1 6.7 5.5H16M13.2 2.7L16 5.5l-2.8 2.8M16 10.5v1.3a2.7 2.7 0 0 1-2.7 2.7H4M6.8 17.3L4 14.5l2.8-2.8"/></symbol>
     <symbol id="i-alert" viewBox="0 0 20 20"><circle cx="10" cy="10" r="6.8"/><path d="M10 6.4v4.2M10 13.4v.1"/></symbol>
     <symbol id="i-tag" viewBox="0 0 20 20"><path d="M3.8 3.8h6l6.6 6.6-6 6-6.6-6.6zM7.2 7.2v.1"/></symbol>
     <symbol id="i-close" viewBox="0 0 20 20"><path d="M5.5 5.5l9 9M14.5 5.5l-9 9"/></symbol>
@@ -187,7 +188,7 @@
 
         <div class="field-row">
           <div class="field">
-            <label for="field-dueDate">תאריך יעד <span class="muted">(לא חובה)</span></label>
+            <label for="field-dueDate">תאריך יעד <span class="muted" id="dueDate-optional">(לא חובה)</span></label>
             <input type="date" id="field-dueDate" name="dueDate" max="9999-12-31" aria-describedby="error-dueDate">
             <p class="error" id="error-dueDate"></p>
           </div>
@@ -197,6 +198,38 @@
             <datalist id="categories"></datalist>
             <p class="error" id="error-category"></p>
           </div>
+        </div>
+
+        <div class="field-row">
+          <div class="field">
+            <label for="field-repeat">חזרה</label>
+            <span class="select">
+              <select id="field-repeat" name="repeat" aria-describedby="repeat-hint">
+                <option value="">ללא</option>
+                <option value="daily">יומית</option>
+                <option value="weekly">שבועית</option>
+                <option value="monthly">חודשית</option>
+                <option value="custom">מותאמת אישית</option>
+              </select>
+              <svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg>
+            </span>
+          </div>
+          <div class="field" id="repeat-custom" hidden>
+            <label for="field-interval">כל כמה זמן</label>
+            <div class="repeat-interval">
+              <input type="number" id="field-interval" name="interval" min="1" max="999" step="1" inputmode="numeric" aria-describedby="error-recurrence">
+              <span class="select">
+                <select id="field-unit" name="unit" aria-label="יחידת זמן">
+                  <option value="daily">ימים</option>
+                  <option value="weekly">שבועות</option>
+                  <option value="monthly">חודשים</option>
+                </select>
+                <svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg>
+              </span>
+            </div>
+            <p class="error" id="error-recurrence"></p>
+          </div>
+          <p class="muted repeat-hint" id="repeat-hint" hidden>כשהמשימה תסומן כבוצעה, תיווצר משימה חדשה למועד הבא.</p>
         </div>
       </div>
 

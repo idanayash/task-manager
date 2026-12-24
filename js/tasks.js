@@ -1,14 +1,16 @@
 'use strict';
 
-/* לוגיקה: יצירה, עדכון, מחיקה, אימות, סינון, מיון וגיבוי. לא נוגע במסך. */
+/* לוגיקה: יצירה, עדכון, מחיקה, חזרה, אימות, סינון, מיון וגיבוי. לא נוגע במסך. */
 window.Tasks = (() => {
   const STATUSES = ['todo', 'doing', 'done'];
   const PRIORITIES = ['low', 'medium', 'high'];
   const SORTS = ['due', 'priority', 'created'];
+  const FREQUENCIES = ['daily', 'weekly', 'monthly'];
+  const INTERVAL_MAX = 999;
   const TITLE_MAX = 120;
   const DESCRIPTION_MAX = 1000;
-  const EDITABLE = ['title', 'description', 'status', 'priority', 'dueDate', 'category'];
-  const DEFAULTS = { title: '', description: '', status: 'todo', priority: 'medium', dueDate: null, category: '' };
+  const EDITABLE = ['title', 'description', 'status', 'priority', 'dueDate', 'category', 'recurrence'];
+  const DEFAULTS = { title: '', description: '', status: 'todo', priority: 'medium', dueDate: null, category: '', recurrence: null };
 
   let tasks = [];
 
@@ -27,6 +29,53 @@ window.Tasks = (() => {
     const date = new Date(Date.UTC(2000, 0, 1));
     date.setUTCFullYear(year, month - 1, day);
     return year > 0 && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
+  }
+
+  /* ---------- חזרה ---------- */
+
+  // חישוב ב-UTC, כדי שמעבר לשעון קיץ לא יזיז תאריך ביום.
+  function utcDate(year, monthIndex, day) {
+    const date = new Date(0);
+    date.setUTCFullYear(year, monthIndex, day);
+    return date;
+  }
+
+  const splitDay = (day) => day.split('-').map(Number);
+  const formatUtc = (date) => `${String(date.getUTCFullYear()).padStart(4, '0')}-${date.toISOString().slice(-19, -14)}`;
+  const daysInMonth = (year, monthIndex) => utcDate(year, monthIndex + 1, 0).getUTCDate();
+
+  /**
+   * המועד הראשון בסדרה שאחרי dueDate ועוד לא עבר. מועד של היום עצמו נחשב כזה.
+   * מחזיר null אם הוא מעבר לשנת 9999.
+   */
+  function nextDueDate(dueDate, { freq, interval, anchorDay }, day = today()) {
+    const [year, month, date] = splitDay(dueDate);
+    const [nowYear, nowMonth, nowDate] = splitDay(day);
+    let next;
+    if (freq === 'monthly') {
+      const occurrence = (step) => {
+        const first = utcDate(year, month - 1 + step * interval, 1);
+        const [y, m] = [first.getUTCFullYear(), first.getUTCMonth()];
+        return utcDate(y, m, Math.min(anchorDay, daysInMonth(y, m)));
+      };
+      const months = (nowYear - year) * 12 + nowMonth - month;
+      const step = Math.max(1, Math.ceil(months / interval));
+      next = occurrence(step);
+      if (next < utcDate(nowYear, nowMonth - 1, nowDate)) next = occurrence(step + 1);
+    } else {
+      const length = interval * (freq === 'weekly' ? 7 : 1);
+      const passed = (utcDate(nowYear, nowMonth - 1, nowDate) - utcDate(year, month - 1, date)) / 864e5;
+      next = utcDate(year, month - 1, date + length * Math.max(1, Math.ceil(passed / length)));
+    }
+    return next.getUTCFullYear() > 9999 ? null : formatUtc(next);
+  }
+
+  // anchorDay נשמר רק אם הוא מתאים לתאריך היעד; אחרת היום נקבע לפי התאריך.
+  function cleanRecurrence({ freq, interval, anchorDay }, dueDate) {
+    if (freq !== 'monthly') return { freq, interval };
+    const [year, month, date] = splitDay(dueDate);
+    const fits = Number.isInteger(anchorDay) && anchorDay <= 31 && Math.min(anchorDay, daysInMonth(year, month - 1)) === date;
+    return { freq, interval, anchorDay: fits ? anchorDay : date };
   }
 
   const isTimestamp = (value) => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}T/.test(value) && !Number.isNaN(Date.parse(value));
@@ -67,6 +116,18 @@ window.Tasks = (() => {
     }
 
     values.category = text('category');
+
+    values.recurrence = null;
+    const repeat = input.recurrence ?? null;
+    if (repeat !== null) {
+      if (!FREQUENCIES.includes(repeat.freq)) {
+        errors.recurrence = 'צריך לבחור תדירות מהרשימה.';
+      } else if (!Number.isInteger(repeat.interval) || repeat.interval < 1 || repeat.interval > INTERVAL_MAX) {
+        errors.recurrence = `צריך לכתוב מספר שלם בין 1 ל-${INTERVAL_MAX}.`;
+      }
+      if (!values.dueDate) errors.dueDate = 'משימה חוזרת צריכה תאריך יעד.';
+      if (!errors.recurrence && !errors.dueDate) values.recurrence = cleanRecurrence(repeat, values.dueDate);
+    }
     return { values, errors };
   }
 
@@ -103,24 +164,46 @@ window.Tasks = (() => {
   const getTask = (id) => tasks.find((task) => task.id === id) || null;
   const notFound = () => ({ ok: false, errors: { form: 'המשימה כבר לא קיימת. ייתכן שנמחקה בלשונית אחרת.' } });
 
-  function createTask(input = {}) {
+  /**
+   * משימה חוזרת שבוצעה: החזרה עוברת ממנה למופע הבא. בכל רגע רק משימה אחת בסדרה
+   * מחזיקה את החזרה, ולכן סימון חוזר של אותה משימה לא יוצר כפילות.
+   */
+  function completeRecurring(task, now, day) {
+    if (task.status !== 'done' || !task.recurrence) return { task, next: null };
+    const dueDate = nextDueDate(task.dueDate, task.recurrence, day);
+    if (!dueDate) return { task, next: null };
+    return {
+      task: { ...task, recurrence: null },
+      next: { ...task, id: createId(), status: 'todo', dueDate, createdAt: now, updatedAt: now },
+    };
+  }
+
+  // next בתוצאה הוא המופע הבא שנוצר, או null.
+  function createTask(input = {}, day = today()) {
     const { values, errors } = validate({ ...DEFAULTS, ...input });
     if (Object.keys(errors).length) return { ok: false, errors };
     const now = new Date().toISOString();
-    const task = { id: createId(), ...values, createdAt: now, updatedAt: now };
-    return commit([...tasks, task], { task });
+    const { task, next } = completeRecurring({ id: createId(), ...values, createdAt: now, updatedAt: now }, now, day);
+    return commit([...tasks, task, ...(next ? [next] : [])], { task, next });
   }
 
-  function updateTask(id, changes = {}) {
+  function updateTask(id, changes = {}, day = today()) {
     const current = getTask(id);
     if (!current) return notFound();
-    const { values, errors } = validate({ ...current, ...changes });
+    const merged = { ...current, ...changes };
+    // הטופס לא מכיר את anchorDay. בלי שינוי בתאריך, משימה של ה-31 נשארת כזו גם כשהיא בסוף פברואר.
+    if (changes.recurrence && merged.dueDate === current.dueDate) {
+      merged.recurrence = { anchorDay: current.recurrence?.anchorDay, ...changes.recurrence };
+    }
+    const { values, errors } = validate(merged);
     if (Object.keys(errors).length) return { ok: false, errors };
-    if (EDITABLE.every((field) => values[field] === current[field])) {
+    if (EDITABLE.every((field) => JSON.stringify(values[field]) === JSON.stringify(current[field]))) {
       return { ok: true, task: current, saveError: null, unchanged: true };
     }
-    const task = { ...current, ...values, updatedAt: new Date().toISOString() };
-    return commit(tasks.map((item) => (item.id === id ? task : item)), { task });
+    const now = new Date().toISOString();
+    const { task, next } = completeRecurring({ ...current, ...values, updatedAt: now }, now, day);
+    const updated = tasks.map((item) => (item.id === id ? task : item));
+    return commit(next ? [...updated, next] : updated, { task, next });
   }
 
   function deleteTask(id) {
@@ -212,7 +295,7 @@ window.Tasks = (() => {
     if (!data || typeof data !== 'object' || !Array.isArray(data.tasks)) {
       return { ok: false, error: 'זה לא קובץ גיבוי של המערכת: לא נמצאה בו רשימת משימות.' };
     }
-    if (data.version !== TaskStorage.VERSION) {
+    if (!TaskStorage.canRead(data.version)) {
       return { ok: false, error: 'הקובץ נוצר בגרסה שהמערכת הזו לא מכירה.' };
     }
     const imported = [];
@@ -230,8 +313,8 @@ window.Tasks = (() => {
   const replaceAll = (next) => commit(next.slice());
 
   return {
-    STATUSES, PRIORITIES, SORTS, TITLE_MAX, DESCRIPTION_MAX,
-    today, isOverdue, isDueToday,
+    STATUSES, PRIORITIES, SORTS, FREQUENCIES, TITLE_MAX, DESCRIPTION_MAX,
+    today, isOverdue, isDueToday, nextDueDate,
     init, getAll, getTask, createTask, updateTask, deleteTask, restoreTask,
     query, counts, categories, exportData, parseImport, replaceAll,
   };

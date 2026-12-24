@@ -5,10 +5,14 @@ window.TaskStorage = (() => {
   const TASKS_KEY = 'task-manager';
   const PREFS_KEY = 'task-manager-prefs';
   const BACKUP_PREFIX = 'task-manager-backup-';
-  const VERSION = 1;
+  const VERSION = 2;
+  // גרסה 1 זהה, רק בלי השדה recurrence. המשימות מומרות בקריאה ונכתבות כגרסה 2 בשמירה הבאה.
+  const READABLE_VERSIONS = [1, VERSION];
 
   // נדלק כשנמצאו נתונים פגומים ולא הצלחנו לגבות אותם: אסור לדרוס אותם.
   let writeLocked = false;
+
+  const canRead = (version) => READABLE_VERSIONS.includes(version);
 
   function describeError(error) {
     if (writeLocked) return { code: 'locked', message: 'הנתונים השמורים פגומים ולא היה אפשר לגבות אותם, ולכן השמירה מושהית.' };
@@ -37,7 +41,7 @@ window.TaskStorage = (() => {
     let lost = null; // כמה רשומות נפסלו; null אם כל המבנה פגום
     try {
       const data = JSON.parse(raw);
-      if (data && data.version === VERSION && Array.isArray(data.tasks)) {
+      if (data && canRead(data.version) && Array.isArray(data.tasks)) {
         const ids = new Set();
         for (const record of data.tasks) {
           const task = parseTask(record);
@@ -90,5 +94,5 @@ window.TaskStorage = (() => {
     } catch { /* ההעדפות יישארו עד סגירת הדף */ }
   }
 
-  return { TASKS_KEY, VERSION, loadTasks, saveTasks, loadPrefs, savePrefs };
+  return { TASKS_KEY, VERSION, canRead, loadTasks, saveTasks, loadPrefs, savePrefs };
 })();

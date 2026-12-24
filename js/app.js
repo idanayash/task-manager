@@ -105,14 +105,20 @@
     if (document.activeElement === document.body) $('add').focus();
 
     const isVisible = UI.cards().some((card) => card.dataset.id === result.task.id);
-    const message = isNew ? 'המשימה נוספה.' : 'השינויים נשמרו.';
+    const message = (isNew ? 'המשימה נוספה.' : 'השינויים נשמרו.') + nextText(result.next);
     if (result.saveError) return;
-    if (isVisible) UI.announce(message);
+    if (isVisible && result.next) UI.toast({ text: message });
+    else if (isVisible) UI.announce(message);
     else UI.toast({ text: `${message} הסינון הנוכחי מסתיר אותה.`, actionLabel: 'ניקוי סינון', onAction: clearFilters });
   }
 
+  const nextText = (next) => (next ? ` המועד הבא: ${UI.formatDay(next.dueDate, today)}.` : '');
+
   function setStatus(id, status) {
-    if (applied(Tasks.updateTask(id, { status }))) UI.announce(`הסטטוס שונה: ${UI.STATUS_LABELS[status]}`);
+    const result = Tasks.updateTask(id, { status });
+    if (!applied(result)) return;
+    if (result.next) UI.toast({ text: `המשימה בוצעה.${nextText(result.next)}` });
+    else UI.announce(`הסטטוס שונה: ${UI.STATUS_LABELS[status]}`);
   }
 
   function deleteTask(id) {
@@ -283,6 +289,10 @@
     $('task-form').addEventListener('submit', submitForm);
     $('task-form').addEventListener('input', ({ target }) => {
       UI.clearError(target.name);
+      if (target.name === 'repeat') {
+        UI.updateRepeat();
+        UI.clearError('dueDate'); // תאריך היעד הוא חובה רק כשיש חזרה
+      }
       if (target.name === 'title' || target.name === 'description') UI.updateCounter(target.name);
       if (['title', 'description', 'category'].includes(target.name)) UI.setDirection(target);
     });

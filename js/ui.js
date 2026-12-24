@@ -4,6 +4,12 @@
 window.UI = (() => {
   const STATUS_LABELS = { todo: 'לביצוע', doing: 'בתהליך', done: 'בוצע' };
   const PRIORITY_LABELS = { low: 'עדיפות נמוכה', medium: 'עדיפות בינונית', high: 'עדיפות גבוהה' };
+  // [אחת, שתיים, רבים]
+  const REPEAT_UNITS = {
+    daily: ['יום', 'יומיים', 'ימים'],
+    weekly: ['שבוע', 'שבועיים', 'שבועות'],
+    monthly: ['חודש', 'חודשיים', 'חודשים'],
+  };
   const SVG_NS = 'http://www.w3.org/2000/svg';
 
   const $ = (id) => document.getElementById(id);
@@ -60,6 +66,12 @@ window.UI = (() => {
     return date;
   }
 
+  function repeatText({ freq, interval }) {
+    const [one, two, many] = REPEAT_UNITS[freq];
+    if (interval === 1) return `כל ${one}`;
+    return interval === 2 ? `כל ${two}` : `כל ${interval} ${many}`;
+  }
+
   /* ---------- כרטיס ---------- */
 
   function renderMeta(task, today) {
@@ -69,6 +81,7 @@ window.UI = (() => {
       const state = overdue ? 'due-overdue' : Tasks.isDueToday(task, today) ? 'due-today' : null;
       items.push(el('li', { class: state }, icon(overdue ? 'alert' : 'calendar'), dueText(task, today)));
     }
+    if (task.recurrence) items.push(el('li', {}, icon('repeat'), repeatText(task.recurrence)));
     items.push(el('li', { class: `priority-${task.priority}` }, icon(task.priority), PRIORITY_LABELS[task.priority]));
     if (task.category) {
       items.push(el('li', {}, icon('tag'), el('span', { class: 'visually-hidden' }, 'קטגוריה: '), userText(task.category)));
@@ -249,6 +262,10 @@ window.UI = (() => {
   /* ---------- טופס ---------- */
 
   const FIELDS = ['title', 'description', 'status', 'priority', 'dueDate', 'category'];
+  const ERROR_FIELDS = [...FIELDS, 'recurrence'];
+  // החזרה היא ערך אחד שמורכב משלושה שדות בטופס.
+  const REPEAT_INPUTS = ['repeat', 'interval', 'unit'];
+  const inputFor = (name) => $(name === 'recurrence' ? 'field-interval' : `field-${name}`);
 
   // שדה ריק נשאר מימין לשמאל; שדה עם טקסט מסתדר לפי השפה שלו.
   function setDirection(input) {
@@ -263,10 +280,34 @@ window.UI = (() => {
     counter.classList.toggle('over', length > max);
   }
 
+  function updateRepeat() {
+    const { value } = $('field-repeat');
+    $('repeat-custom').hidden = value !== 'custom';
+    $('repeat-hint').hidden = value === '';
+    $('dueDate-optional').hidden = value !== '';
+    $('field-dueDate').required = value !== '';
+  }
+
+  function fillRepeat(recurrence) {
+    const isCustom = Boolean(recurrence) && recurrence.interval > 1;
+    $('field-repeat').value = isCustom ? 'custom' : recurrence ? recurrence.freq : '';
+    $('field-interval').value = isCustom ? recurrence.interval : 2;
+    $('field-unit').value = isCustom ? recurrence.freq : 'weekly';
+    updateRepeat();
+  }
+
+  function readRepeat() {
+    const freq = $('field-repeat').value;
+    if (!freq) return null;
+    if (freq !== 'custom') return { freq, interval: 1 };
+    return { freq: $('field-unit').value, interval: Number($('field-interval').value) };
+  }
+
   function fillForm(values) {
     const form = $('task-form');
     form.reset();
     for (const name of FIELDS) form.elements[name].value = values[name] ?? '';
+    fillRepeat(values.recurrence);
     ['title', 'description', 'category'].forEach((name) => setDirection($(`field-${name}`)));
     ['title', 'description'].forEach(updateCounter);
     showErrors({});
@@ -274,14 +315,14 @@ window.UI = (() => {
 
   function readForm() {
     const { elements } = $('task-form');
-    return Object.fromEntries(FIELDS.map((name) => [name, elements[name].value]));
+    return { ...Object.fromEntries(FIELDS.map((name) => [name, elements[name].value])), recurrence: readRepeat() };
   }
 
   function showErrors(errors) {
     let first = null;
-    for (const name of FIELDS) {
+    for (const name of ERROR_FIELDS) {
       $(`error-${name}`).textContent = errors[name] || '';
-      const input = $(`field-${name}`);
+      const input = inputFor(name);
       if (!input) continue;
       if (errors[name]) {
         input.setAttribute('aria-invalid', 'true');
@@ -294,9 +335,10 @@ window.UI = (() => {
     if (first) first.focus();
   }
 
-  function clearError(name) {
+  function clearError(inputName) {
+    const name = REPEAT_INPUTS.includes(inputName) ? 'recurrence' : inputName;
     $(`error-${name}`).textContent = '';
-    const input = $(`field-${name}`);
+    const input = inputFor(name);
     if (input) input.removeAttribute('aria-invalid');
   }
 
@@ -329,8 +371,8 @@ window.UI = (() => {
   }
 
   return {
-    STATUS_LABELS, $, taskCount, render, restoreFocus, cards,
+    STATUS_LABELS, $, taskCount, formatDay, render, restoreFocus, cards,
     announce, toast, notice,
-    openForm, readForm, showErrors, clearError, setDirection, updateCounter, confirm,
+    openForm, readForm, showErrors, clearError, setDirection, updateCounter, updateRepeat, confirm,
   };
 })();
